@@ -1,10 +1,10 @@
 #!/bin/bash
 #SBATCH --job-name=off_gr00t
-#SBATCH --partition=accelerated
+#SBATCH --partition=dev_accelerated
 #SBATCH --gres=gpu:1
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=20G
-#SBATCH -t 20:20:00
+#SBATCH -t 00:40:00
 #SBATCH --output=logs/%x-%j.out
 #SBATCH --error=logs/%x-%j.err
 

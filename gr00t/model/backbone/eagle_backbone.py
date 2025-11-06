@@ -21,6 +21,9 @@ from transformers.feature_extraction_utils import BatchFeature
 
 import gr00t
 
+from gr00t.model.backbone.clip_tactile_encoder import CLIPTactileEncoder
+from gr00t.model.backbone.sparsh_encoder.sparsh_encoder import SparshEncoder
+
 DEFAULT_EAGLE_PATH = os.path.join(
     os.path.dirname(gr00t.__file__), "model", "backbone", "eagle2_hg_model"
 )
@@ -38,6 +41,9 @@ class EagleBackbone(nn.Module):
         load_bf16: bool = False,
         eagle_path: str | None = None,
         project_to_dim: int = 1536,
+        # tactile_encoder: CLIPTactileEncoder | None = None,
+        tactile_encoder: SparshEncoder | None = None,
+        tactile_fusion: str = "concat",  # or "add", "crossattn"
     ):
         """
         Args:
@@ -61,6 +67,10 @@ class EagleBackbone(nn.Module):
 
         self.select_layer = select_layer
         self.set_trainable_parameters(tune_llm, tune_visual)
+
+        # Optional tactile encoder
+        self.tactile_encoder = tactile_encoder
+        self.tactile_fusion = tactile_fusion
 
     def set_trainable_parameters(self, tune_llm: bool, tune_visual: bool):
         self.tune_llm = tune_llm
@@ -105,7 +115,6 @@ class EagleBackbone(nn.Module):
             if k.startswith(eagle_prefix)
         }
         del eagle_input["image_sizes"]
-
         eagle_output = self.eagle_model(**eagle_input, output_hidden_states=True, return_dict=True)
         eagle_features = eagle_output.hidden_states[self.select_layer]
 
@@ -114,11 +123,53 @@ class EagleBackbone(nn.Module):
 
     def forward(self, vl_input: BatchFeature) -> BatchFeature:
         self.set_frozen_modules_to_eval_mode()
-
+        ###### Visual-Language Backbone forward ######
         eagle_embeds, eagle_mask = self.forward_eagle(vl_input)
+        ##### Tactile encoding and fusion #####
+        tactile_embeds = None
+        #print("************tactile encoder and vl_input keys:", vl_input.keys(), flush=True)
 
+        if self.tactile_encoder is not None:
+            # from vl_input we get tactile.left and tactile.right 
+            #print(f"************Tactile data keys: {list(vl_input.keys())}", flush=True)
+            #print(f"************Tactile data shape and example: {vl_input['tactile.left'].shape}, {vl_input['tactile.left']}", flush=True)
+            tactile_dict = {}
+            if "tactile.left" in vl_input:
+                left_data = vl_input["tactile.left"].squeeze(1)    # (B,3*T,H,W)
+                # duplicate it for 2 channels 
+                tactile_dict["left_tactile"] = torch.cat([left_data, left_data], dim=1)  # (B,6,H,W)
+            if "tactile.right" in vl_input:
+                right_data = vl_input["tactile.right"].squeeze(1)  # (B,3*T,H,W)
+                # duplicate it for 2 channels
+                tactile_dict["right_tactile"] = torch.cat([right_data, right_data], dim=1)  # (B,6,H,W)
+            # both left and right tactile processed together
+            tactile_out = self.tactile_encoder(tactile_dict)  # dict: sensor -> (B, D)
+            # Pack per-sensor global features into sequence tokens (n_sensors tokens)
+            # Stack per-sensor embeddings → [B, num_sensors, D]
+            tactile_embeds = torch.stack(list(tactile_out.values()), dim=1)
+
+            # --- Project tactile to Eagle dim (2048) ---
+            eagle_hidden_dim = (
+                self.eagle_linear.out_features
+                if isinstance(self.eagle_linear, nn.Linear)
+                else 2048  # fallback if eagle_linear = Identity
+            )
+
+            if tactile_embeds.size(-1) != eagle_hidden_dim:
+                if not hasattr(self, "tactile_proj"):
+                    self.tactile_proj = nn.Linear(tactile_embeds.size(-1), eagle_hidden_dim).to(tactile_embeds.device)
+                tactile_embeds = self.tactile_proj(tactile_embeds)
+
+            # --- Fuse ---
+            fused_embeds = torch.cat([eagle_embeds, tactile_embeds], dim=1)
+
+            # Fuse as extra tokens
+            fused_embeds = torch.cat([eagle_embeds, tactile_embeds], dim=1)
+        else:
+            fused_embeds = eagle_embeds
         # YL (TODO HACK): to resolve DDP issue when tune_visual=True
         # Ensure all trainable parameters in vision_model are used in the forward pass for DDP compatibility
+        #### DDP ####
         if self.training and self.tune_visual:
             dummy_term = torch.tensor(
                 0.0, device=eagle_embeds.device, dtype=eagle_embeds.dtype, requires_grad=True
@@ -129,5 +180,7 @@ class EagleBackbone(nn.Module):
             eagle_embeds = eagle_embeds + dummy_term
 
         return BatchFeature(
-            data={"backbone_features": eagle_embeds, "backbone_attention_mask": eagle_mask}
+            #data={"backbone_features": eagle_embeds, "backbone_attention_mask": eagle_mask}
+            data={"backbone_features": fused_embeds, "backbone_attention_mask": eagle_mask}
+
         )  # [B, T2, hidden_size]

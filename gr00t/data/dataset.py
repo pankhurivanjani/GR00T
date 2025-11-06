@@ -276,7 +276,7 @@ class LeRobotSingleDataset(Dataset):
 
     def _get_metadata(self, embodiment_tag: EmbodimentTag) -> DatasetMetadata:
         """Get the metadata for the dataset.
-
+f
         Returns:
             dict: The metadata for the dataset.
         """
@@ -822,6 +822,8 @@ class LeRobotSingleDataset(Dataset):
             base_index (int): The base index of the trajectory.
         """
         if modality == "video":
+            return self.get_video(trajectory_id, key, base_index)
+        elif modality == "tactile":
             return self.get_video(trajectory_id, key, base_index)
         elif modality == "state" or modality == "action":
             return self.get_state_or_action(trajectory_id, modality, key, base_index)

@@ -669,7 +669,11 @@ class FourierGr1ArmsWaistDataConfig(FourierGr1ArmsOnlyDataConfig):
 class IRLSinglePandaGripperDataConfig(BaseDataConfig):
     video_keys = [
         "video.wrist_cam",
-        "video.right_cam"   # two cameras
+        "video.right_cam",   # two cameras
+    ]
+    tactile_keys = [
+        "video.left_tactile",
+        "video.right_tactile",
     ]
     state_keys = [
         "state.joint_pos",
@@ -690,6 +694,10 @@ class IRLSinglePandaGripperDataConfig(BaseDataConfig):
             delta_indices=self.observation_indices,
             modality_keys=self.video_keys,
         )
+        tactile_modality = ModalityConfig(
+            delta_indices=self.observation_indices,
+            modality_keys=self.tactile_keys,
+        )
         state_modality = ModalityConfig(
             delta_indices=self.observation_indices,
             modality_keys=self.state_keys,
@@ -704,6 +712,7 @@ class IRLSinglePandaGripperDataConfig(BaseDataConfig):
         )
         modality_configs = {
             "video": video_modality,
+            "tactile": tactile_modality,
             "state": state_modality,
             "action": action_modality,
             "language": language_modality,
@@ -724,6 +733,13 @@ class IRLSinglePandaGripperDataConfig(BaseDataConfig):
                 hue=0.08,
             ),
             VideoToNumpy(apply_to=self.video_keys),
+
+
+            # Tactile
+            VideoToTensor(apply_to=self.tactile_keys),
+            VideoResize(apply_to=self.tactile_keys, height=320, width=240, interpolation="linear"),
+            VideoToNumpy(apply_to=self.tactile_keys),
+            
             # state transforms
             StateActionToTensor(apply_to=self.state_keys),
             StateActionTransform(
@@ -748,6 +764,7 @@ class IRLSinglePandaGripperDataConfig(BaseDataConfig):
             # concat transforms
             ConcatTransform(
                 video_concat_order=self.video_keys,
+                tactile_concat_order=self.tactile_keys,
                 state_concat_order=self.state_keys,
                 action_concat_order=self.action_keys,
             ),
@@ -765,7 +782,11 @@ class IRLSinglePandaGripperDataConfig(BaseDataConfig):
 class IRLSinglePandaGripperColorTaskDataConfig(BaseDataConfig):
     video_keys = [
         "video.wrist_cam",
-        "video.right_cam"   # two cameras
+        "video.right_cam",   # two cameras
+    ]
+    tactile_keys = [
+        "video.left_tactile",
+        "video.right_tactile",
     ]
     state_keys = [
         "state.joint_pos",
@@ -778,7 +799,7 @@ class IRLSinglePandaGripperColorTaskDataConfig(BaseDataConfig):
 
     language_keys = ["annotation.human.action.task_description"]
     observation_indices = [0]
-    action_indices = list(range(16))
+    action_indices = list(range(8)) # 16 given but changed to 8
 
 
     def modality_config(self):

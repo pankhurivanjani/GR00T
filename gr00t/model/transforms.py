@@ -58,7 +58,6 @@ def collate(features: List[dict], eagle_processor) -> dict:
 
     for key in keys:
         values = [elem[key] for elem in features]
-
         if key == "eagle_content":
             text_list = []
             image_inputs = []
@@ -76,6 +75,29 @@ def collate(features: List[dict], eagle_processor) -> dict:
         elif key in ("pixel_values", "image_grid_thw", "attention_mask", "input_ids"):
             # Concat in existing batch dimension.
             batch[key] = torch.cat(values)
+        elif key.startswith("tactile"):
+            # Handle tactile data - these are individual sensor arrays, not nested dicts
+            # Convert from (3*T, H, W) to (1, 3*T, H, W) and then stack across batch
+            tactile_values = []
+            for feature in features:
+                sensor_data = feature[key]  # This is a numpy array (3*T, H, W)
+                
+                if isinstance(sensor_data, np.ndarray):
+                    # Convert numpy to tensor and add batch dimension
+                    sensor_tensor = torch.from_numpy(sensor_data).unsqueeze(0)  # (1, 3*T, H, W)
+                elif isinstance(sensor_data, torch.Tensor):
+                    # Add batch dimension if needed
+                    if sensor_data.dim() == 3:
+                        sensor_tensor = sensor_data.unsqueeze(0)  # (1, 3*T, H, W)
+                    else:
+                        sensor_tensor = sensor_data
+                else:
+                    raise TypeError(f"Unexpected tactile data type: {type(sensor_data)}")
+                
+                tactile_values.append(sensor_tensor)
+            
+            # Stack to create batch dimension: (B, 3*T, H, W)
+            batch[key] = torch.stack(tactile_values, dim=0)
         else:
             # state, state_mask, action and action_mask.
             # Stack to form the batch dimension.
@@ -297,6 +319,21 @@ class GR00TTransform(InvertibleModalityTransform):
         actions_mask[:, :n_action_dims] = True
 
         return actions, actions_mask, n_action_tokens
+    def __prepare_tactile(self, data: dict):
+        lt = data.get("video.left_tactile", None)   # (T,H,W,3)
+        rt = data.get("video.right_tactile", None)  # (T,H,W,3)
+
+        # Expect (T,H,W,3). Convert to (3*T, H, W) channel-first
+        def to_chw(frames):
+            # frames: (T,H,W,3) uint8
+            T, H, W, C = frames.shape
+            x = np.transpose(frames, (0, 3, 1, 2))  # (T,3,H,W)
+            x = x.reshape(T * 3, H, W)              # (3*T,H,W)
+            return x
+
+        left  = to_chw(lt)  if lt is not None else None
+        right = to_chw(rt)  if rt is not None else None
+        return left, right
 
     def apply_single(self, data: dict) -> dict:
         transformed_data = {}
@@ -321,6 +358,12 @@ class GR00TTransform(InvertibleModalityTransform):
             actions, actions_mask, _ = self._prepare_action(data)
             transformed_data["action"] = actions
             transformed_data["action_mask"] = actions_mask
+
+        left, right = self.__prepare_tactile(data)
+        if left is not None:
+            transformed_data["tactile.left"] = left
+        if right is not None:
+            transformed_data["tactile.right"] = right
 
         for k, v in vlm_outputs.items():
             assert k not in transformed_data, f"Key {k} already exists in transformed_data."

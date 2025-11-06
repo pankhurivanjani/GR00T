@@ -163,6 +163,8 @@ class GR00T_N1_5(PreTrainedModel):
         inputs: dict,
     ) -> BatchFeature:
         backbone_inputs, action_inputs = self.prepare_input(inputs)
+        print(f"🔍 About to call backbone with keys: {list(backbone_inputs.keys())}")
+
         backbone_outputs = self.backbone(backbone_inputs)
         action_head_outputs = self.action_head(backbone_outputs, action_inputs)
         self.validate_data(action_head_outputs, backbone_outputs, is_training=True)
@@ -174,7 +176,9 @@ class GR00T_N1_5(PreTrainedModel):
     ) -> BatchFeature:
         backbone_inputs, action_inputs = self.prepare_input(inputs)
         # Because the behavior of backbones remains the same for training and inference, we can use `forward` for backbones.
+        print("*****backbone_inputs:", backbone_inputs, flush=True)
         backbone_outputs = self.backbone(backbone_inputs)
+        print("******backbone_outputs:", backbone_outputs, flush=True)
         action_head_outputs = self.action_head.get_action(backbone_outputs, action_inputs)
         self.validate_data(action_head_outputs, backbone_outputs, is_training=False)
         return action_head_outputs

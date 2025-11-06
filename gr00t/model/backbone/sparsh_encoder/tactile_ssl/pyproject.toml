@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tactile-ssl"
+version = "0.0.0"
+description = "Vendored tactile_ssl package"
+requires-python = ">=3.8"
+
+[tool.setuptools]
+# Don't try to auto-find; we map explicitly.
+
+[tool.setuptools.package-dir]
+tactile_ssl = "."

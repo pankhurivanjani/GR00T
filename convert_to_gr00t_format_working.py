@@ -14,7 +14,7 @@ from natsort import natsorted
 # -----------------------------
 SOURCE_DIR = Path("../usb_good_data")  # Path to folder containing .pt files and sensor/top_cam
 # OUTPUT_DIR = Path("training_data")    # Path where GR00T-formatted dataset will be created
-OUTPUT_DIR = Path("usb_data_lerobot")    # Path where GR00T-formatted dataset will be created
+OUTPUT_DIR = Path("usb_data_lerobot_tactile")    # Path where GR00T-formatted dataset will be created
  
 # -----------------------------
 # Step 1: Create target directory structure
@@ -166,7 +166,53 @@ def video_generation(idx: int, folder: Path):
 
     print(f"video episode_{idx:06d}.mp4 is generated: {output2}")
 
+    # right tactile image view
+    src3 = folder / "sensors" / "right_tactile"
+    output3 = OUTPUT_DIR / "videos" / "chunk-000" / "observation.images.right_tactile" / f"episode_{idx:06d}.mp4"
+    output3.parent.mkdir(parents=True, exist_ok=True)
 
+    image_files3 = natsorted(src3.glob("*.*"))
+    frames3 = []
+    for img_path in image_files3:
+        arr = imageio.imread(str(img_path))
+        img = Image.fromarray(arr).resize((256, 256), Image.LANCZOS)
+        frames3.append(np.array(img))
+
+    with imageio.get_writer(
+        str(output3),
+        format="FFMPEG",
+        mode="I",
+        fps=20,
+        codec="libx264",
+        ffmpeg_params=["-pix_fmt", "yuv420p"]
+    ) as writer:
+        for frame in frames3:
+            writer.append_data(frame)
+
+    print(f"video episode_{idx:06d}.mp4 is generated: {output3}")
+
+    # left tactile image view
+    src4 = folder / "sensors" / "left_tactile"
+    output4 = OUTPUT_DIR / "videos" / "chunk-000" / "observation.images.left_tactile" / f"episode_{idx:06d}.mp4"
+    output4.parent.mkdir(parents=True, exist_ok=True)
+    image_files4 = natsorted(src4.glob("*.*"))
+    frames4 = []
+    for img_path in image_files4:
+        arr = imageio.imread(str(img_path))
+        img = Image.fromarray(arr).resize((256, 256), Image.LANCZOS)
+        frames4.append(np.array(img))
+    with imageio.get_writer(
+        str(output4),
+        format="FFMPEG",
+        mode="I",
+        fps=20,
+        codec="libx264",
+        ffmpeg_params=["-pix_fmt", "yuv420p"]
+    ) as writer:
+        for frame in frames4:
+            writer.append_data(frame)   
+    print(f"video episode_{idx:06d}.mp4 is generated: {output4}")
+# -----------------------------
 
 # global_idx = 15825 # next global index
 # current_epi_idx = 50 # next episode

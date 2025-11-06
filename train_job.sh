@@ -1,7 +1,7 @@
 #!/bin/bash
 #SBATCH --job-name=off_gr00t
 #SBATCH --partition=accelerated
-#SBATCH --gres=gpu:1
+#SBATCH --gres=gpu:2
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=20G
 #SBATCH -t 20:20:00

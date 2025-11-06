@@ -131,6 +131,7 @@ class VideoTransform(ModalityTransform):
             split_keys = key.split(".")
             assert len(split_keys) == 2, f"Invalid key: {key}. Expected format: modality.key"
             sub_key = split_keys[1]
+            print("sub keys", sub_key, dataset_metadata.modalities.video.keys())
             if sub_key in dataset_metadata.modalities.video:
                 self.original_resolutions[key] = dataset_metadata.modalities.video[
                     sub_key

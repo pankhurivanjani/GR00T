@@ -33,6 +33,9 @@ from gr00t.model.transforms import EMBODIMENT_TAG_MAPPING
 from gr00t.utils.peft import get_lora_model
 from datetime import datetime
 
+from gr00t.model.backbone.clip_tactile_encoder import CLIPTactileEncoder
+from gr00t.model.backbone.sparsh_encoder.sparsh_encoder import SparshEncoder
+
 
 @dataclass
 class ArgsConfig:
@@ -40,7 +43,7 @@ class ArgsConfig:
 
     # Dataset parameters
     #dataset_path: str = "usb_data_lerobot" #"training_data"
-    dataset_path: List[str] = field(default_factory=lambda: ["usb_data_lerobot"])
+    dataset_path: List[str] = field(default_factory=lambda: ["usb_data_lerobot_tactile"])
 
     """Path to the dataset directory."""
 
@@ -51,7 +54,7 @@ class ArgsConfig:
     """Data configuration name from DATA_CONFIG_MAP, we assume all datasets have the same data config"""
 
     # Training parameters
-    batch_size: int = 32
+    batch_size: int = 32 # for tune_visual 16 otherwise 32
     """Batch size per GPU for training."""
 
     max_steps: int = 60000
@@ -70,7 +73,7 @@ class ArgsConfig:
     tune_llm: bool = False
     """Whether to fine-tune the language model backbone."""
 
-    tune_visual: bool = False
+    tune_visual: bool = False # false for most cases, pankhuri fix
     """Whether to fine-tune the vision tower."""
 
     tune_projector: bool = True
@@ -188,6 +191,22 @@ def main(config: ArgsConfig):
     # First, get the data config to determine action horizon
     data_action_horizon = len(data_config_cls.action_indices)
 
+    # Initialize tactile encoder
+    # tactile_encoder = CLIPTactileEncoder(
+    #     model_name="laion/CLIP-ViT-L-14-DataComp.XL-s13B-b90K",
+    #     latent_dim=512,
+    #     use_mlp=True,
+    # )
+    tactile_encoder = SparshEncoder(
+        model_size="base",  # or "base" if using mae_vitbase.ckpt
+        img_size=(320, 240),  # must match your tactile image resolution (H, W)
+        in_chans=6,  # 2 RGB frames stacked → 6 channels
+        checkpoint_path="/hkfs/work/workspace/scratch/vb0283-fastslowtac/GR00T/encoder_ckpts/sparsh-mae-base/mae_vitbase.ckpt",
+        device="cuda" if torch.cuda.is_available() else "cpu",
+        use_background_subtraction=True,  # set False if you don't want it
+        background_frame_dir="/hkfs/work/workspace/scratch/vb0283-fastslowtac/GR00T/gr00t/model/backbone/sparsh_encoder/tactile_bg",
+        device_ids=["left_tactile", "right_tactile"],
+    )
     # Load model
     model = GR00T_N1_5.from_pretrained(
         pretrained_model_name_or_path=config.base_model_path,
@@ -196,7 +215,14 @@ def main(config: ArgsConfig):
         tune_projector=config.tune_projector,  # action head's projector
         tune_diffusion_model=config.tune_diffusion_model,  # action head's DiT
     )
-
+    # Add tactile encoder to the model after loading
+    print("************Adding tactile encoder to the model")
+    if hasattr(model, 'backbone'):
+        print("************Model has backbone attribute")
+        model.backbone.tactile_encoder = tactile_encoder
+        print("************Tactile encoder added to the model")
+        model.backbone.tactile_fusion = "concat"
+        print("************Tactile fusion method set to concat")
     # Update action_horizon to match data config
     # Need to recreate action head with correct config since it was initialized with old config
     if data_action_horizon != model.action_head.config.action_horizon:
@@ -289,6 +315,7 @@ def main(config: ArgsConfig):
         training_args=training_args,
         resume_from_checkpoint=config.resume,
     )
+    print("####################Backbone type:", type(model.backbone))
 
     # 2.3 run experiment
     experiment.train()

@@ -324,7 +324,7 @@ class FlowmatchingActionHead(nn.Module):
         # diffusion forcing 
         B, T, _ = actions.shape
         device, dtype = actions.device, actions.dtype
-        df_delta = 8  # e.g., group size (must divide T)
+        df_delta = 4  # e.g., group size (must divide T)
         if T % df_delta != 0:
             raise ValueError(f"Sequence length {T} must be divisible by df_delta {df_delta}")
 

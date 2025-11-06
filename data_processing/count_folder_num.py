@@ -15,7 +15,7 @@ print(f"total episode numuber in the data folder is : {count}")
 import json
 
 total_length = 0
-file_path = "/hkfs/work/workspace/scratch/vb0283-fastslowtac/GR00T/usb_data_lerobot/meta/episodes.jsonl"
+file_path = "/hkfs/work/workspace/scratch/vb0283-fastslowtac/GR00T/usb_data_lerobot_tactile/meta/episodes.jsonl"
 
 with open(file_path, 'r') as file:
     for line in file:
