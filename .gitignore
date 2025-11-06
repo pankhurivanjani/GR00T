@@ -140,3 +140,5 @@ real_robot/
 logs/
 
 usb_data_lerobot/
+usb_data_lerobot_tactile/
+encoder_ckpts/
